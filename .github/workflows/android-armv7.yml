@@ -1,0 +1,74 @@
+
+name: Build ARMv7 APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37.2" \
+            "build-tools;36.0.0"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-linux-androideabi
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: 28.2.13676358
+          add-to-path: true
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Compile ARMv7 library
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cargo ndk -t armeabi-v7a -P 30 \
+            -o android/app/src/main/jniLibs \
+            build --release -p bbe-android
+
+      - name: Configure ARMv7 APK
+        run: |
+          sed -i 's/listOf("arm64-v8a", "armeabi-v7a", "x86_64")/listOf("armeabi-v7a")/' android/app/build.gradle.kts
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.4'
+
+      - name: Build APK
+        run: gradle --no-daemon -p android assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          unzip -l "$APK" | grep 'lib/armeabi-v7a/.*\.so$'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BludosBittenEngine-ARMv7
+          path: android/app/build/outputs/apk/debug/app-debug.apk
