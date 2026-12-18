@@ -85,15 +85,16 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.9.4
-      - name: Decode Release Keystore
-        env:
-          BBE_KEYSTORE_BASE64: ${{ secrets.BBE_KEYSTORE_BASE64 }}
+      - name: Generate temporary CI signing key
         run: |
-          if [ -z "$BBE_KEYSTORE_BASE64" ]; then
-            echo "Missing BBE_KEYSTORE_BASE64 secret"
-            exit 1
-          fi
-          echo "$BBE_KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/bbe-release.keystore"
+          keytool -genkeypair -v \
+            -keystore "${RUNNER_TEMP}/bbe-ci.keystore" \
+            -storepass "bbe-ci-temporary" \
+            -keypass "bbe-ci-temporary" \
+            -alias bbe-ci \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=BludosBittenEngine CI,O=Build Automation,C=PH"
+
       - name: Build Signed Release APK
         working-directory: android
         env:
